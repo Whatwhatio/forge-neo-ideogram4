@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import atexit
 import json
 import re
 import subprocess
@@ -25,6 +26,34 @@ AUTHKEY = b"forge-ideogram4-local"
 _LOCK = threading.Lock()
 _PROCESS = None
 _LOG_HANDLE = None
+
+
+def _stop_worker():
+    global _PROCESS
+    process = _PROCESS
+    if process is None or process.poll() is not None:
+        _PROCESS = None
+        return
+
+    try:
+        with Client(ADDRESS, authkey=AUTHKEY) as connection:
+            connection.send({"action": "shutdown"})
+            if connection.poll(2):
+                connection.recv()
+    except (ConnectionRefusedError, FileNotFoundError, EOFError, OSError):
+        pass
+
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+    finally:
+        _PROCESS = None
 
 
 def _start_worker():
@@ -869,4 +898,6 @@ def on_ui_tabs():
     return [(tab, "Ideogram 4", "ideogram4_forge")]
 
 
+atexit.register(_stop_worker)
+script_callbacks.on_script_unloaded(_stop_worker)
 script_callbacks.on_ui_tabs(on_ui_tabs)

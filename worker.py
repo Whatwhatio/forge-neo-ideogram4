@@ -256,6 +256,9 @@ def generate(message: dict) -> dict:
 
 def handle(message: dict) -> dict:
     action = message.get("action")
+    if action == "shutdown":
+        unload()
+        return {"ok": True, "message": "Ideogram 4 worker is shutting down."}
     if action == "ping":
         import bitsandbytes
         import torch
@@ -299,10 +302,14 @@ with Listener(ADDRESS, authkey=AUTHKEY) as listener:
                     "event": "log",
                     "message": line,
                 })
+                response = handle(request)
                 connection.send({
                     "event": "result",
-                    "response": handle(request),
+                    "response": response,
                 })
+                if request.get("action") == "shutdown":
+                    log("Shutdown requested.")
+                    break
             except Exception as exc:
                 log(f"Request failed: {exc}")
                 try:
